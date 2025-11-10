@@ -5,7 +5,12 @@
 chroma_db/
 
 # Data files
-data/
+*.db
+search_table_generator.py
+
+
+# Notebooks
+notebook.ipynb
 
 # Python
 __pycache__/
