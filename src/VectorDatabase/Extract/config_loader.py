@@ -45,12 +45,13 @@ class PeriodGenerator:
     """Gera períodos mensais para busca."""
     
     @staticmethod
-    def gerar_ultimos_meses(quantidade=12):
+    def gerar_ultimos_meses(quantidade=1, offset=0):
         """
         Gera lista de períodos mensais.
         
         Args:
-            quantidade: Número de meses para gerar
+            quantidade: Número de meses para gerar (padrão 1)
+            offset: Quantos meses voltar (0=mês atual, 1=mês anterior, etc)
         
         Returns:
             Lista de dicts com inicio, fim, nome
@@ -58,7 +59,7 @@ class PeriodGenerator:
         hoje = datetime.now()
         meses = []
         
-        for i in range(quantidade):
+        for i in range(offset, offset + quantidade):
             mes_fim = hoje - relativedelta(months=i)
             mes_inicio = mes_fim.replace(day=1)
             ultimo_dia = (mes_inicio + relativedelta(months=1) - timedelta(days=1)).day

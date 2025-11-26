@@ -28,6 +28,7 @@ class ETLOrchestrator:
         self.transformer = NewsTransformer()
         self.db_path = db_path
         self.logger = None
+        self.contador_buscas = 0  # Contador global de buscas
     
     def _configurar_logging(self):
         """Configura sistema de logging."""
@@ -52,6 +53,50 @@ class ETLOrchestrator:
                 total += len(conteudo) * len(meses)
         return total
     
+    def _pausa_estrategica(self, motivo, segundos_min, segundos_max):
+        """
+        Executa pausa estratégica com log.
+        
+        Args:
+            motivo: Descrição do motivo da pausa
+            segundos_min: Tempo mínimo de pausa
+            segundos_max: Tempo máximo de pausa
+        """
+        tempo_pausa = random.uniform(segundos_min, segundos_max)
+        self.logger.info(f"     ⏸️ PAUSA ESTRATÉGICA ({motivo}): {tempo_pausa:.1f}s")
+        time.sleep(tempo_pausa)
+    
+    def _verificar_restart_necessario(self):
+        """
+        Verifica se é necessário fazer restart do scraper.
+        
+        Returns:
+            True se restart foi executado
+        """
+        if self.scraper.precisa_restart():
+            self.logger.info(f"     🔄 RESTART PREVENTIVO - {self.scraper.buscas_desde_restart} buscas completadas")
+            self.scraper.resetar_contadores()
+            self._pausa_estrategica("reinicialização do driver", 15, 30)
+            return True
+        return False
+    
+    def _verificar_falhas_excessivas(self):
+        """
+        Verifica se há falhas excessivas e executa pausa longa.
+        
+        Returns:
+            True se houve pausa por falhas
+        """
+        if self.scraper.tem_falhas_excessivas():
+            self.logger.warning(
+                f"     ⚠️ DETECTADAS {self.scraper.falhas_consecutivas} FALHAS CONSECUTIVAS - "
+                f"Pausando por segurança"
+            )
+            self._pausa_estrategica("proteção contra bloqueio", 180, 300)
+            self.scraper.resetar_contadores()
+            return True
+        return False
+    
     def executar(self):
         """Executa pipeline ETL completo."""
         log_filename = self._configurar_logging()
@@ -62,13 +107,19 @@ class ETLOrchestrator:
         
         # Extract: Carregar configurações
         termos = self.config_loader.carregar_termos()
-        meses = PeriodGenerator.gerar_ultimos_meses(12)
+        meses = PeriodGenerator.gerar_ultimos_meses(1, offset=3)  # Agosto 2025
         
         total_buscas = self._calcular_total_buscas(termos, meses)
         
-        self.logger.info(f"📅 Processando {len(meses)} meses...")
+        # Estimativa de tempo:
+        # - Apenas 1 mês (90 buscas ao invés de 1080)
+        # - Delay entre pesquisas: 20-30s (média 25s)
+        # - Tempo de execução da busca: ~30-40s (média 35s)
+        tempo_total_min = (total_buscas * 60) / 60  # ~60s por busca total
+        
+        self.logger.info(f"📅 Processando {len(meses)} mês(es)...")
         self.logger.info(f"🎯 Total de buscas planejadas: {total_buscas}")
-        self.logger.info(f"⏱️ Tempo estimado: {total_buscas * 10 / 60:.1f} minutos")
+        self.logger.info(f"⏱️ Tempo estimado: {tempo_total_min:.1f} minutos (~{tempo_total_min/60:.1f} horas)")
         self.logger.info(f"💾 Log sendo salvo em: {log_filename}\n")
         
         # Load: Conectar ao banco
@@ -132,17 +183,19 @@ class ETLOrchestrator:
                             self.logger.error(f"     ❌ ERRO: {e}")
                         
                         total_processado += 1
+                        self.contador_buscas += 1
                         
-                        # Delay entre buscas
-                        delay = random.uniform(5, 15)
-                        buscas_restantes = total_buscas - total_processado
-                        tempo_restante_min = (buscas_restantes * 10) / 60
-                        
-                        self.logger.info(
-                            f"     ⏳ Aguardando {delay:.1f}s | "
-                            f"⏱️ Restam ~{tempo_restante_min:.1f}min"
-                        )
-                        time.sleep(delay)
+                        # PAUSA ESTRATÉGICA: Delay maior entre cada pesquisa (20-30s)
+                        if total_processado < total_buscas:
+                            delay = random.uniform(20, 30)
+                            buscas_restantes = total_buscas - total_processado
+                            tempo_restante_min = (buscas_restantes * 25) / 60  # média de 25s por busca
+                            
+                            self.logger.info(
+                                f"     ⏳ Aguardando {delay:.1f}s | "
+                                f"⏱️ Restam ~{tempo_restante_min:.1f}min"
+                            )
+                            time.sleep(delay)
         
         # Estatísticas finais
         self.logger.info(f"\n{'=' * 60}")

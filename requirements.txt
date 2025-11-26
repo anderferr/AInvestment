@@ -12,3 +12,5 @@ selenium
 beautifulsoup4
 pandas
 python-dateutil
+yfinance
+yahooquery

@@ -7,7 +7,7 @@ chroma_db/
 # Data files
 *.db
 search_table_generator.py
-
+*.log
 
 # Notebooks
 notebook.ipynb

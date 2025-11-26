@@ -31,6 +31,8 @@ class GoogleNewsScraper:
             max_tentativas: Número de tentativas em caso de erro
         """
         self.max_tentativas = max_tentativas
+        self.buscas_desde_restart = 0
+        self.falhas_consecutivas = 0
     
     def _configurar_driver(self):
         """Configura ChromeDriver com anti-detecção."""
@@ -109,12 +111,13 @@ class GoogleNewsScraper:
         for tentativa in range(1, self.max_tentativas + 1):
             driver = None
             try:
+                # Criar driver completamente novo a cada tentativa
                 driver = self._configurar_driver()
                 
                 # Acessar Google
-                time.sleep(random.uniform(2, 4))
+                time.sleep(random.uniform(3, 5))
                 driver.get("https://www.google.com")
-                time.sleep(random.uniform(2, 4))
+                time.sleep(random.uniform(3, 5))
                 
                 # Buscar termo
                 search_box = driver.find_element(By.NAME, "q")
@@ -182,15 +185,33 @@ class GoogleNewsScraper:
                 # Extrair notícias
                 noticias = self._extrair_noticias(driver.page_source)
                 
-                driver.quit()
+                # Fechar driver imediatamente após sucesso
+                try:
+                    driver.quit()
+                except:
+                    pass
+                driver = None
+                
+                # Sucesso - resetar contador de falhas
+                self.falhas_consecutivas = 0
+                self.buscas_desde_restart += 1
+                
+                # Pausa pós-sucesso para evitar detecção
+                time.sleep(random.uniform(2, 4))
+                
                 return pd.DataFrame(noticias)
                 
             except Exception as e:
+                # Fechar driver em caso de erro
                 if driver:
                     try:
                         driver.quit()
                     except:
                         pass
+                    driver = None
+                
+                # Incrementar contador de falhas
+                self.falhas_consecutivas += 1
                 
                 # Retry com backoff exponencial
                 if tentativa < self.max_tentativas:
@@ -201,3 +222,32 @@ class GoogleNewsScraper:
                     raise e
         
         return pd.DataFrame()
+    
+    def precisa_restart(self, max_buscas=15):
+        """
+        Verifica se é necessário fazer restart preventivo.
+        
+        Args:
+            max_buscas: Número máximo de buscas antes de restart
+        
+        Returns:
+            True se precisa restart
+        """
+        return self.buscas_desde_restart >= max_buscas
+    
+    def resetar_contadores(self):
+        """Reseta contadores de busca e falhas."""
+        self.buscas_desde_restart = 0
+        self.falhas_consecutivas = 0
+    
+    def tem_falhas_excessivas(self, limite=3):
+        """
+        Verifica se há muitas falhas consecutivas.
+        
+        Args:
+            limite: Número de falhas consecutivas para considerar excessivo
+        
+        Returns:
+            True se excedeu o limite
+        """
+        return self.falhas_consecutivas >= limite
